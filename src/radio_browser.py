@@ -2,6 +2,7 @@ import wx
 import wx.adv
 from datetime import datetime
 import threading
+import time
 from pathlib import Path
 import json
 import os
@@ -53,6 +54,9 @@ class RadioPlayerFrame(wx.Frame):
         self.is_playing = False
         self.current_station = None
         self._current_title = ""
+        self._sleep_timer = wx.Timer(self)
+        self._sleep_deadline = 0.0
+        self.Bind(wx.EVT_TIMER, self._on_sleep_timer_fired, self._sleep_timer)
         self.is_muted = False
         self.volume = self.settings.get("volume", 70) / 100.0
 
@@ -93,6 +97,35 @@ class RadioPlayerFrame(wx.Frame):
         self.now_playing_label.SetLabel(f"Now playing: {title}")
         self.set_status(f"Now playing: {title}")
 
+    # ------------------------------------------------------------------
+    # Sleep timer
+    # ------------------------------------------------------------------
+
+    def on_sleep_timer(self, event):
+        options = [(f"{m} minutes", m) for m in (15, 30, 45, 60, 90, 120)]
+        if self._sleep_timer.IsRunning():
+            left = max(1, round((self._sleep_deadline - time.monotonic()) / 60))
+            message = f"Sleep timer is on, {left} minutes left. Choose a new time or turn it off:"
+            options.insert(0, ("Turn off sleep timer", 0))
+        else:
+            message = "Stop playback after:"
+
+        dlg = wx.SingleChoiceDialog(self, message, "Sleep Timer", [label for label, _ in options])
+        if dlg.ShowModal() == wx.ID_OK:
+            minutes = options[dlg.GetSelection()][1]
+            if minutes:
+                self._sleep_timer.StartOnce(minutes * 60 * 1000)
+                self._sleep_deadline = time.monotonic() + minutes * 60
+                self.set_status(f"Sleep timer set: playback stops in {minutes} minutes")
+            else:
+                self._sleep_timer.Stop()
+                self.set_status("Sleep timer turned off")
+        dlg.Destroy()
+
+    def _on_sleep_timer_fired(self, event):
+        self.stop_playback()
+        self.set_status("Sleep timer: playback stopped")
+
     def _announce_now_playing(self):
         if not _ao:
             return
@@ -125,6 +158,11 @@ class RadioPlayerFrame(wx.Frame):
         exit_item = file_menu.Append(wx.ID_EXIT, "Exit\tCtrl+Q", "Exit application")
         self.Bind(wx.EVT_MENU, self.on_exit, exit_item)
         menubar.Append(file_menu, "&File")
+
+        playback_menu = wx.Menu()
+        sleep_item = playback_menu.Append(wx.ID_ANY, "Sleep Timer...\tCtrl+T", "Stop playback after a set time")
+        self.Bind(wx.EVT_MENU, self.on_sleep_timer, sleep_item)
+        menubar.Append(playback_menu, "&Playback")
 
         help_menu = wx.Menu()
         about_item = help_menu.Append(wx.ID_ABOUT, "About", "About this application")
@@ -872,6 +910,7 @@ class RadioPlayerFrame(wx.Frame):
             "Keyboard Shortcuts\n\n"
             "Ctrl+S  — Open Settings\n"
             "Ctrl+N  — Add Custom Station\n"
+            "Ctrl+T  — Sleep Timer\n"
             "Ctrl+Q  — Exit\n"
             "F1      — About\n"
             "F2      — Announce what's playing now\n"
@@ -885,6 +924,7 @@ class RadioPlayerFrame(wx.Frame):
     def on_exit(self, event):
         if self.recording:
             self._stop_recording()
+        self._sleep_timer.Stop()
         self.radio.close()
         self.orb_api.close()
         self.app_updater.cleanup()
