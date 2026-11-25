@@ -2,7 +2,7 @@ import wx
 
 class SettingsDialog(wx.Dialog):
     def __init__(self, parent, settings):
-        super().__init__(parent, title="Settings", size=(520, 470))
+        super().__init__(parent, title="Settings", size=(520, 510))
         
         self.settings = settings.copy()
         
@@ -60,7 +60,13 @@ class SettingsDialog(wx.Dialog):
 
         self.close_to_tray_cb = wx.CheckBox(panel, label="Keep running in the system tray when the window is closed")
         self.close_to_tray_cb.SetValue(self.settings.get('close_to_tray', True))
-        sizer.Add(self.close_to_tray_cb, 0, wx.ALL, 10)
+        sizer.Add(self.close_to_tray_cb, 0, wx.LEFT|wx.RIGHT|wx.TOP, 10)
+
+        self.global_hotkey_cb = wx.CheckBox(panel, label="Global shortcut Ctrl+Alt+R to show or hide the window")
+        self.global_hotkey_cb.SetValue(self.settings.get('global_hotkey', True))
+        if wx.Platform != "__WXMSW__":
+            self.global_hotkey_cb.Enable(False)
+        sizer.Add(self.global_hotkey_cb, 0, wx.ALL, 10)
 
         # Updates
         update_box = wx.StaticBox(panel, label="Updates")
@@ -111,4 +117,5 @@ class SettingsDialog(wx.Dialog):
         self.settings['buffer_size'] = self.buffer_spin.GetValue()
         self.settings['check_updates'] = self.check_updates_cb.GetValue()
         self.settings['close_to_tray'] = self.close_to_tray_cb.GetValue()
+        self.settings['global_hotkey'] = self.global_hotkey_cb.GetValue()
         self.EndModal(wx.ID_OK)

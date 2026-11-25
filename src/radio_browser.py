@@ -25,6 +25,7 @@ if _ao.is_system_output():
 
 APP_VERSION = "1.2.0"
 UPDATE_URL = "https://api.github.com/repos/GruiaChiscop/radio-browser-app/releases/latest"
+GLOBAL_HOTKEY_ID = 0xBF01  # Windows requires app hotkey IDs in 0x0000–0xBFFF
 
 # Cross-platform app data directory (Windows: %LOCALAPPDATA%, macOS: ~/Library/Application Support, Linux: ~/.local/share)
 APP_DATA_DIR = user_data_dir("RadioBrowserPlayer", "GruiaChiscop")
@@ -75,6 +76,10 @@ class RadioPlayerFrame(wx.Frame):
         self.radio.on_error = lambda msg: wx.CallAfter(self.set_status, msg)
         self.radio.set_volume(self.volume)
         self.radio.set_buffer_size(self.settings.get("buffer_size", 1000))
+
+        self._hotkey_registered = False
+        self.Bind(wx.EVT_HOTKEY, self._on_global_hotkey, id=GLOBAL_HOTKEY_ID)
+        self._apply_global_hotkey()
 
         self.rb_api.on_servers_set = lambda msg: self.set_status(msg)
         self.rb_api.on_error = lambda msg: self.set_status(msg)
@@ -328,6 +333,7 @@ class RadioPlayerFrame(wx.Frame):
             "volume": 70,
             "best_bitrate_only": True,
             "close_to_tray": True,
+            "global_hotkey": True,
         }
         # One-time migration from the old Windows-only location (%APPDATA%\.radio_settings.json)
         if not os.path.exists(settings_file):
@@ -897,6 +903,7 @@ class RadioPlayerFrame(wx.Frame):
             self._save_settings()
             self.radio.set_buffer_size(self.settings.get("buffer_size", 1000))
             self.set_status("Settings saved")
+            self._apply_global_hotkey()
             # Reload filter dropdowns if the data source changed
             if self._active_source != old_source:
                 self.stations = []
@@ -922,6 +929,7 @@ class RadioPlayerFrame(wx.Frame):
             "Ctrl+S  — Open Settings\n"
             "Ctrl+N  — Add Custom Station\n"
             "Ctrl+T  — Sleep Timer\n"
+            "Ctrl+Alt+R — Show / hide the window from anywhere (if enabled in Settings)\n"
             "Ctrl+Q  — Exit\n"
             "F1      — About\n"
             "F2      — Announce what's playing now\n"
@@ -949,6 +957,8 @@ class RadioPlayerFrame(wx.Frame):
         if self.recording:
             self._stop_recording()
         self._sleep_timer.Stop()
+        if self._hotkey_registered:
+            self.UnregisterHotKey(GLOBAL_HOTKEY_ID)
         self.radio.close()
         self.orb_api.close()
         self.app_updater.cleanup()
@@ -985,6 +995,29 @@ class RadioPlayerFrame(wx.Frame):
     def toggle_window(self):
         if self.IsShown():
             self.hide_to_tray()
+        else:
+            self.show_from_tray()
+
+    def _apply_global_hotkey(self):
+        if wx.Platform != "__WXMSW__":
+            return  # RegisterHotKey is only implemented on Windows
+        want = self.settings.get("global_hotkey", True)
+        if want and not self._hotkey_registered:
+            self._hotkey_registered = self.RegisterHotKey(
+                GLOBAL_HOTKEY_ID, wx.MOD_CONTROL | wx.MOD_ALT, ord("R")
+            )
+            if not self._hotkey_registered:
+                self.set_status("Ctrl+Alt+R is already used by another program; global shortcut not available")
+        elif not want and self._hotkey_registered:
+            self.UnregisterHotKey(GLOBAL_HOTKEY_ID)
+            self._hotkey_registered = False
+
+    def _on_global_hotkey(self, event):
+        if self.IsShown() and self.IsActive():
+            if self.tray:
+                self.hide_to_tray()
+            else:
+                self.Iconize(True)
         else:
             self.show_from_tray()
 
