@@ -51,6 +51,8 @@ class RadioPlayerFrame(wx.Frame):
         self.settings = self._load_settings()
 
         self.is_playing = False
+        self.current_station = None
+        self._current_title = ""
         self.is_muted = False
         self.volume = self.settings.get("volume", 70) / 100.0
 
@@ -87,8 +89,20 @@ class RadioPlayerFrame(wx.Frame):
         wx.CallAfter(self._apply_metadata, title)
 
     def _apply_metadata(self, title: str):
+        self._current_title = title
         self.now_playing_label.SetLabel(f"Now playing: {title}")
         self.set_status(f"Now playing: {title}")
+
+    def _announce_now_playing(self):
+        if not _ao:
+            return
+        if not self.is_playing or not self.current_station:
+            _ao.output("No station playing")
+            return
+        if self._current_title:
+            _ao.output(f"{self._current_title}, on {self.current_station.name}")
+        else:
+            _ao.output(f"{self.current_station.name}, no track information")
 
     # ------------------------------------------------------------------
     # UI setup
@@ -630,6 +644,7 @@ class RadioPlayerFrame(wx.Frame):
 
     def _do_play_station(self, station: RadioStation):
         self.current_station = station
+        self._current_title = ""
         self.now_playing_label.SetLabel(f"Connecting: {station.name}…")
         self.stream_url_box.SetValue(station.url)
 
@@ -650,6 +665,7 @@ class RadioPlayerFrame(wx.Frame):
         if self.is_playing:
             self.radio.stop()
             self.is_playing = False
+            self._current_title = ""
             self.play_stop_btn.SetLabel("&Play")
             self.now_playing_label.SetLabel("No station playing")
             self.stream_url_box.SetValue("")
@@ -858,8 +874,9 @@ class RadioPlayerFrame(wx.Frame):
             "Ctrl+N  — Add Custom Station\n"
             "Ctrl+Q  — Exit\n"
             "F1      — About\n"
-            "F2      — Announce favourite count\n"
+            "F2      — Announce what's playing now\n"
             "F3      — Announce current status\n"
+            "F4      — Announce favourite count\n"
             "Enter   — Play selected station (double-click also works)\n"
             "Space   — Play / Stop toggle\n"
         )
@@ -883,11 +900,13 @@ class RadioPlayerFrame(wx.Frame):
         if keycode == wx.WXK_F1:
             self.on_about(None)
         elif keycode == wx.WXK_F2:
-            if _ao:
-                _ao.output(f"{len(self.favorites)} stations are in Favourites")
+            self._announce_now_playing()
         elif keycode == wx.WXK_F3:
             if _ao:
                 _ao.output(self.GetStatusBar().GetStatusText())
+        elif keycode == wx.WXK_F4 and not event.HasAnyModifiers():
+            if _ao:
+                _ao.output(f"{len(self.favorites)} stations are in Favourites")
         elif keycode == wx.WXK_SPACE:
             focused = self.FindFocus()
             if isinstance(focused, (wx.TextCtrl, wx.SearchCtrl, wx.ComboBox)):
