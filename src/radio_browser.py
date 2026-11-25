@@ -17,6 +17,7 @@ from AddStationDialog import AddStationDialog
 import Updater as updater
 import accessible_output2.outputs.auto as auto
 from radio_player import RadioPlayer
+from tray_icon import RadioTrayIcon, make_app_icon
 
 _ao = auto.Auto()
 if _ao.is_system_output():
@@ -57,6 +58,12 @@ class RadioPlayerFrame(wx.Frame):
         self._sleep_timer = wx.Timer(self)
         self._sleep_deadline = 0.0
         self.Bind(wx.EVT_TIMER, self._on_sleep_timer_fired, self._sleep_timer)
+        self._quitting = False
+        self._tray_notice_shown = False
+        app_icon = make_app_icon()
+        self.SetIcon(app_icon)
+        self.tray = RadioTrayIcon(self, app_icon) if wx.adv.TaskBarIcon.IsAvailable() else None
+        self.Bind(wx.EVT_CLOSE, self.on_close)
         self.is_muted = False
         self.volume = self.settings.get("volume", 70) / 100.0
 
@@ -96,6 +103,7 @@ class RadioPlayerFrame(wx.Frame):
         self._current_title = title
         self.now_playing_label.SetLabel(f"Now playing: {title}")
         self.set_status(f"Now playing: {title}")
+        self._update_tray_tooltip()
 
     # ------------------------------------------------------------------
     # Sleep timer
@@ -319,6 +327,7 @@ class RadioPlayerFrame(wx.Frame):
             "check_updates": True,
             "volume": 70,
             "best_bitrate_only": True,
+            "close_to_tray": True,
         }
         # One-time migration from the old Windows-only location (%APPDATA%\.radio_settings.json)
         if not os.path.exists(settings_file):
@@ -694,6 +703,7 @@ class RadioPlayerFrame(wx.Frame):
         self.play_stop_btn.SetLabel("&Stop")
         self.now_playing_label.SetLabel(f"Playing: {station.name} ({station.location})")
         self.set_status(f"Playing {station.name}")
+        self._update_tray_tooltip()
 
         # Start OnlineRadioBox now-playing poll if applicable
         if station.source == "onlineradiobox" and hasattr(station, "_orb_cs") and station._orb_cs:
@@ -709,6 +719,7 @@ class RadioPlayerFrame(wx.Frame):
             self.stream_url_box.SetValue("")
             self.set_status("Stopped")
             self.orb_api.stop_now_playing_poll()
+            self._update_tray_tooltip()
         if self.recording:
             self._stop_recording()
 
@@ -922,6 +933,19 @@ class RadioPlayerFrame(wx.Frame):
         wx.MessageBox(help_text, "Keyboard Shortcuts", wx.OK | wx.ICON_INFORMATION)
 
     def on_exit(self, event):
+        self._quitting = True
+        self.Close()
+
+    def on_close(self, event):
+        if (
+            not self._quitting
+            and self.tray
+            and self.settings.get("close_to_tray", True)
+            and event.CanVeto()
+        ):
+            event.Veto()
+            self.hide_to_tray()
+            return
         if self.recording:
             self._stop_recording()
         self._sleep_timer.Stop()
@@ -929,7 +953,57 @@ class RadioPlayerFrame(wx.Frame):
         self.orb_api.close()
         self.app_updater.cleanup()
         self._save_settings()
-        self.Close()
+        if self.tray:
+            self.tray.RemoveIcon()
+            self.tray.Destroy()
+            self.tray = None
+        self.Destroy()
+
+    # ------------------------------------------------------------------
+    # System tray
+    # ------------------------------------------------------------------
+
+    def hide_to_tray(self):
+        self.Hide()
+        if not self._tray_notice_shown:
+            self._tray_notice_shown = True
+            msg = "Radio Browser is still running in the system tray. Use Exit to quit."
+            if _ao:
+                _ao.output(msg)
+            try:
+                self.tray.ShowBalloon("Radio Browser Player", msg)
+            except Exception:
+                pass
+
+    def show_from_tray(self):
+        if self.IsIconized():
+            self.Iconize(False)
+        self.Show()
+        self.Raise()
+        self.SetFocus()
+
+    def toggle_window(self):
+        if self.IsShown():
+            self.hide_to_tray()
+        else:
+            self.show_from_tray()
+
+    def tray_play_stop(self):
+        if self.is_playing:
+            self.stop_playback()
+        elif self.current_station:
+            self.play_station(self.current_station)
+
+    def _update_tray_tooltip(self):
+        if not self.tray:
+            return
+        if self.is_playing and self.current_station:
+            text = self.current_station.name
+            if self._current_title:
+                text = f"{self._current_title} — {text}"
+        else:
+            text = "Radio Browser Player"
+        self.tray.set_tooltip(text)
 
     # ------------------------------------------------------------------
     # Accessibility key hook

@@ -2,7 +2,7 @@ import wx
 
 class SettingsDialog(wx.Dialog):
     def __init__(self, parent, settings):
-        super().__init__(parent, title="Settings", size=(520, 430))
+        super().__init__(parent, title="Settings", size=(520, 470))
         
         self.settings = settings.copy()
         
@@ -57,7 +57,11 @@ class SettingsDialog(wx.Dialog):
         playback_sizer.Add(buffer_sizer, 0, wx.EXPAND)
         
         sizer.Add(playback_sizer, 0, wx.ALL|wx.EXPAND, 5)
-        
+
+        self.close_to_tray_cb = wx.CheckBox(panel, label="Keep running in the system tray when the window is closed")
+        self.close_to_tray_cb.SetValue(self.settings.get('close_to_tray', True))
+        sizer.Add(self.close_to_tray_cb, 0, wx.ALL, 10)
+
         # Updates
         update_box = wx.StaticBox(panel, label="Updates")
         update_sizer = wx.StaticBoxSizer(update_box, wx.VERTICAL)
@@ -106,4 +110,5 @@ class SettingsDialog(wx.Dialog):
         self.settings['autoplay'] = self.autoplay_cb.GetValue()
         self.settings['buffer_size'] = self.buffer_spin.GetValue()
         self.settings['check_updates'] = self.check_updates_cb.GetValue()
+        self.settings['close_to_tray'] = self.close_to_tray_cb.GetValue()
         self.EndModal(wx.ID_OK)

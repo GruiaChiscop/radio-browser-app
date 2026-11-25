@@ -9,7 +9,8 @@ class RadioBrowserApp(wx.App):
         self._instance_checker = wx.SingleInstanceChecker("RadioBrowserPlayer")
         if self._instance_checker.IsAnotherRunning():
             wx.MessageBox(
-                "Radio Browser Player is already running.",
+                "Radio Browser Player is already running.\n"
+                "If you don't see its window, look for it in the system tray.",
                 "Already Running",
                 wx.OK | wx.ICON_INFORMATION,
             )
