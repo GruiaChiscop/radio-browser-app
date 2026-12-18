@@ -8,6 +8,7 @@ platform_utils==1.6.0
 platformdirs>=4.0.0
 pywin32>=311; sys_platform == "win32"
 requests>=2.32.0
+sound_lib==0.83
 urllib3>=2.0.0
 wxPython==4.2.4
 

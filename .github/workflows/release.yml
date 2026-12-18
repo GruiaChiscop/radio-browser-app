@@ -70,7 +70,8 @@ jobs:
             libpng-dev \
             libtiff-dev \
             speech-dispatcher \
-            libspeechd-dev
+            libspeechd-dev \
+            patchelf
 
       # ── Linux: wxPython has no universal PyPI wheel; use extras.wxpython.org
       - name: Install wxPython (Linux — pre-built wheel)
@@ -92,48 +93,56 @@ jobs:
         shell: pwsh
         run: |
           python -m nuitka `
-            --windows-disable-console `
+            --onefile `
+            --assume-yes-for-downloads `
+            --windows-console-mode=disable `
             --include-package=accessible_output2 `
             --include-package=sound_lib `
             --include-package=libloader `
             --include-package=platform_utils `
             --include-package=platformdirs `
+            --include-package-data=accessible_output2 `
             --output-filename=${{ matrix.binary-name }} `
             --output-dir=build `
             --remove-output `
-            src/radio_browser.py
+            src/app.py
 
       # ── macOS build ───────────────────────────────────────────────────
       - name: Build (macOS)
         if: runner.os == 'macOS'
         run: |
           python -m nuitka \
+            --onefile \
+            --assume-yes-for-downloads \
             --macos-target-arch=universal \
             --include-package=accessible_output2 \
             --include-package=sound_lib \
             --include-package=libloader \
             --include-package=platform_utils \
             --include-package=platformdirs \
+            --include-package-data=accessible_output2 \
             --output-filename=${{ matrix.binary-name }} \
             --output-dir=build \
             --remove-output \
-            src/radio_browser.py
+            src/app.py
 
       # ── Linux build ───────────────────────────────────────────────────
       - name: Build (Linux)
         if: runner.os == 'Linux'
         run: |
           python -m nuitka \
-            \
+            --onefile \
+            --assume-yes-for-downloads \
             --include-package=accessible_output2 \
             --include-package=sound_lib \
             --include-package=libloader \
             --include-package=platform_utils \
             --include-package=platformdirs \
+            --include-package-data=accessible_output2 \
             --output-filename=${{ matrix.binary-name }} \
             --output-dir=build \
             --remove-output \
-            src/radio_browser.py
+            src/app.py
 
       # ── Checksum ──────────────────────────────────────────────────────
       - name: Compute SHA-256 (Windows)
